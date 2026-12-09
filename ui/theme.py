@@ -75,7 +75,7 @@ FAMILIAS: list[str] = ["Ubuntu", "Noto Sans", "DejaVu Sans", "Segoe UI"]
 #: Tamaño base de la interfaz.
 TAMANO_BASE = 10
 
-NOMBRE_APP = "AutoML Desktop"
+NOMBRE_APP = "Analytics Suite" #"AutoML Desktop"
 #: Versión mostrada por la aplicación. La fuente de verdad es el `version` de
 #: `pyproject.toml`: `tests/test_theme.py` comprueba que las dos coinciden, y el
 #: `.spec` de PyInstaller lee la misma, así que hay una sola cifra que tocar.

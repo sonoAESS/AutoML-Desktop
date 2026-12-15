@@ -94,9 +94,9 @@ jobs:
         # comprobación existe porque el fallo es invisible: se compila igual,
         # se publica igual y solo revienta en la máquina del usuario.
         #
-        # Se mira el paquete ya montado en `dist/`, no un TOC intermedio: en
-        # modo carpeta `PKG-00.toc` solo describe el lanzador y la lista real
-        # de ficheros queda repartida. `dist/` es lo que se publica.
+        # En modo `onefile` las bibliotecas viajan comprimidas dentro del
+        # archivo, así que se leen del archivo CArchive con PyInstaller y se
+        # inspecciona cada binario ELF extraído a un directorio temporal.
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -105,10 +105,13 @@ jobs:
           import re
           import subprocess
           import sys
+          import tempfile
+
+          from PyInstaller.archive.readers import CArchiveReader
 
           MAX_GLIBC = (2, 35, 0)
           MAX_GLIBCXX = (3, 4, 30)
-          RAIZ = pathlib.Path("dist/AutoML_MEC_Desktop")
+          BINARIO = pathlib.Path("dist/AutoML_MEC_Desktop")
 
 
           def version(texto):
@@ -117,28 +120,31 @@ jobs:
 
 
           peor = {"GLIBC": ((0, 0, 0), ""), "GLIBCXX": ((0, 0, 0), "")}
-          for ruta in RAIZ.rglob("*"):
-              if not ruta.is_file() or ruta.is_symlink():
-                  continue
-              try:
-                  with open(ruta, "rb") as fh:
-                      if fh.read(4) != b"\x7fELF":
-                          continue
-              except OSError:
-                  continue
-              try:
-                  salida = subprocess.run(
-                      ["readelf", "-V", str(ruta)],
-                      capture_output=True, text=True, timeout=60,
-                  ).stdout
-              except Exception:
-                  continue
-              necesita = salida.split("Version needs", 1)[-1].split("Version definition", 1)[0]
-              for prefijo in ("GLIBC", "GLIBCXX"):
-                  for valor in re.findall(rf"Name: {prefijo}_([0-9.]+)", necesita):
-                      actual = version(valor)
-                      if actual > peor[prefijo][0]:
-                          peor[prefijo] = (actual, ruta.name)
+          archivo = CArchiveReader(str(BINARIO))
+          with tempfile.TemporaryDirectory() as tmp:
+              for nombre, entrada in archivo.toc.items():
+                  if entrada[4] != "b":
+                      continue
+                  datos = archivo.extract(nombre)
+                  if datos[:4] != b"\x7fELF":
+                      continue
+                  ruta = pathlib.Path(tmp) / pathlib.Path(nombre).name
+                  ruta.write_bytes(datos)
+                  try:
+                      salida = subprocess.run(
+                          ["readelf", "-V", str(ruta)],
+                          capture_output=True, text=True, timeout=60,
+                      ).stdout
+                  except Exception:
+                      continue
+                  finally:
+                      ruta.unlink(missing_ok=True)
+                  necesita = salida.split("Version needs", 1)[-1].split("Version definition", 1)[0]
+                  for prefijo in ("GLIBC", "GLIBCXX"):
+                      for valor in re.findall(rf"Name: {prefijo}_([0-9.]+)", necesita):
+                          actual = version(valor)
+                          if actual > peor[prefijo][0]:
+                              peor[prefijo] = (actual, pathlib.Path(nombre).name)
 
           fallos = []
           for clave, maximo in (("GLIBC", MAX_GLIBC), ("GLIBCXX", MAX_GLIBCXX)):
@@ -160,23 +166,28 @@ jobs:
         # y muere con FileNotFoundError al pintar el escudo, y eso no se ve
         # hasta que alguien lo abre.
         #
-        # Solo se exigen los dos recursos que usa `resource_path`. El `.ico`
-        # (icono del ejecutable) y el `.png` (su fuente) se quedan fuera a
-        # propósito.
+        # En `onefile` los recursos van dentro del archivo CArchive, así que se
+        # comprueba su tabla de contenidos. Solo se exigen los dos recursos que
+        # usa `resource_path`. El `.ico` (icono del ejecutable) y el `.png` (su
+        # fuente) se quedan fuera a propósito.
         shell: bash
         run: |
           python - <<'PY'
           import pathlib
           import sys
 
-          recursos = pathlib.Path("dist/AutoML_MEC_Desktop/_internal/resources")
-          faltan = [
-              n for n in ("escudo-mec.png", "icono-app.svg")
-              if not (recursos / n).is_file()
-          ]
+          from PyInstaller.archive.readers import CArchiveReader
+
+          binario = pathlib.Path("dist/AutoML_MEC_Desktop.exe")
+          if not binario.is_file():
+              binario = pathlib.Path("dist/AutoML_MEC_Desktop")
+          archivo = CArchiveReader(str(binario))
+          nombres = {n.replace("\\", "/") for n in archivo.toc}
+          requeridos = ("resources/escudo-mec.png", "resources/icono-app.svg")
+          faltan = [n for n in requeridos if n not in nombres]
           if faltan:
-              sys.exit(f"RECURSOS SIN EMPAQUETAR: {faltan} (mirado en {recursos})")
-          print("recursos empaquetados:", ", ".join(p.name for p in recursos.iterdir()))
+              sys.exit(f"RECURSOS SIN EMPAQUETAR: {faltan} (mirado en {binario})")
+          print("recursos empaquetados:", ", ".join(requeridos))
           PY
 
       - name: Probar el binario construido
@@ -188,19 +199,17 @@ jobs:
         run: python -m pytest -q tests/test_binary_smoke.py
 
       - name: Empaquetar Windows
-        # En modo carpeta el ejecutable necesita `_internal/` al lado: si se
-        # publicara el `.exe` suelto, no arrancaría. Se sube un zip que
-        # contiene la carpeta entera.
+        # En modo `onefile` el `.exe` es autónomo: se publica directamente con
+        # un nombre reconocible, sin zip ni carpeta auxiliar.
         if: runner.os == 'Windows'
         shell: pwsh
         run: >
-          Compress-Archive -Path dist/AutoML_MEC_Desktop
-          -DestinationPath dist/AutoML-Desktop-windows-x64.zip
+          Copy-Item dist/AutoML_MEC_Desktop.exe
+          dist/AutoML-Desktop-windows-x64.exe
 
       - name: Empaquetar Linux
         # `upload-artifact` y las releases no conservan el bit ejecutable, así
-        # que en Linux se sube un tar.gz: descargar el binario suelto deja un
-        # fichero que hay que hacer ejecutable a mano antes de abrirlo.
+        # que en Linux se sube un tar.gz que contiene el único binario.
         if: runner.os == 'Linux'
         run: tar -czf dist/AutoML-Desktop-linux-x86_64.tar.gz -C dist AutoML_MEC_Desktop
 
@@ -209,13 +218,13 @@ jobs:
         with:
           name: AutoML-Desktop-${{ runner.os }}
           path: |
-            dist/AutoML-Desktop-windows-x64.zip
+            dist/AutoML-Desktop-windows-x64.exe
             dist/AutoML-Desktop-linux-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 14
 
   release:
-    name: Draft release
+    name: Release
     needs: build
     # Solo con tags: el disparo manual sirve para probar el build, no para
     # publicar. Y va en un job aparte porque si cada runner de la matriz
@@ -230,10 +239,10 @@ jobs:
           path: artefactos
           merge-multiple: true
 
-      - name: Crear el borrador
+      - name: Crear la release
         uses: softprops/action-gh-release@v2
         with:
-          # `draft: true` deja la release sin publicar hasta que se revise.
-          draft: true
+          # Se publica directamente al empujar un tag `v*`.
+          draft: false
           generate_release_notes: true
           files: artefactos/*

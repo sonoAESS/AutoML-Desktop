@@ -28,11 +28,13 @@ desplegables y casillas.
 
 ### Si tienes el programa compilado
 
-Descarga `AutoML-Desktop-windows-x64.zip` o
-`AutoML-Desktop-linux-x86_64.tar.gz` desde la página de releases y
-**descomprime la carpeta entera**. Ejecuta el programa desde dentro de esa
-carpeta: el ejecutable necesita la carpeta `_internal/` que tiene al lado.
-Sacar solo el `.exe` deja un programa que no arranca.
+Descarga `AutoML-Desktop-windows-x64.exe` o
+`AutoML-Desktop-linux-x86_64.tar.gz` desde la página de releases. En Windows
+ejecuta directamente el `.exe` descargado; en Linux descomprime el `tar.gz` y
+lanza el ejecutable. Todo va dentro de ese único archivo: no hay ninguna
+carpeta `_internal/` que tengas que copiar al lado. La primera ventana puede
+tardar unos segundos en aparecer porque el programa se descomprime en un
+directorio temporal.
 
 No hace falta instalar Python.
 

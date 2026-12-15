@@ -242,14 +242,14 @@ hacen falta las bibliotecas gráficas de Qt:
 sudo apt install libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0
 ```
 
-Se descarga `AutoML-Desktop-windows-x64.zip` o
+Se descarga `AutoML-Desktop-windows-x64.exe` o
 `AutoML-Desktop-linux-x86_64.tar.gz` desde la página de releases.
 
-> **Descomprime la carpeta entera y ejecuta el programa desde dentro.** El
-> paquete usa el modo «carpeta» de PyInstaller: el ejecutable necesita la
-> carpeta `_internal/` que tiene al lado. Sacar el `.exe` de ahí deja un
-> programa que no arranca. A cambio abre en menos de un segundo, porque no
-> tiene que extraer medio gigabyte en cada arranque.
+> **Un único archivo, sin carpeta `_internal/` al lado.** En Windows basta con
+> ejecutar el `.exe` descargado. En Linux se descomprime el `tar.gz` (que
+> contiene el ejecutable con permiso de ejecución) y se lanza directamente. El
+> programa extrae sus componentes a un directorio temporal en cada arranque, así
+> que la primera ventana puede tardar unos segundos en aparecer.
 
 ### Para ejecutar desde el código fuente
 

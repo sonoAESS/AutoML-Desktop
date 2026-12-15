@@ -1,12 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Empaquetado de AutoML Desktop en modo carpeta (`onedir`).
+"""Empaquetado de AutoML Desktop como ejecutable único (`onefile`).
 
-Se usa `onedir` y no `onefile` a propósito. Un único archivo
-autodescomprimible obligaba a extraer ~477 MB a un directorio temporal en cada
-arranque, y eso se notaba: varios segundos antes de ver la ventana. En modo
-carpeta no hay nada que extraer; el precio es que se distribuye una carpeta en
-lugar de un fichero, y que `sys._MEIPASS` apunta a `_internal/` (lo que
-`ui.theme.resource_path` ya contempla).
+Todo el contenido (intérprete, dependencias, plugins y recursos) queda dentro
+del ejecutable. PyInstaller lo extrae a un directorio temporal en cada
+arranque y publica su ruta en `sys._MEIPASS`, que es lo que ya usa
+`ui.theme.resource_path`. La consecuencia es que se distribuye un solo
+fichero, sin carpeta `_internal/` al lado.
 
 Además se recorta lo que la aplicación no usa. El paquete llegó a llevar dos
 ICU completos: Qt trae el 73 (38 MB) y el plugin de tema nativo de GTK
@@ -183,8 +182,9 @@ a.datas = [e for e in a.datas if not _sobra_dato(e[0])]
 exe = EXE(
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
     name="AutoML_MEC_Desktop",
     icon="resources/icono-app.ico",
     debug=False,
@@ -200,13 +200,4 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    name="AutoML_MEC_Desktop",
 )
